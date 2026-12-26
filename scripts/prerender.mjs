@@ -192,7 +192,7 @@ const popular = menu.flatMap((m) => m.items.filter((i) => i.popular))
 
 const li = (it) => `<li class="menu-item"><div class="menu-item__info"><span class="veg-dot" aria-label="Vegetarian"></span><span class="menu-item__name">${esc(it.name)}</span><span class="menu-item__sides">${sides.short}</span></div><span class="price">₹${it.price}</span></li>`
 const liDesc = (it) => `<li class="menu-item"><div class="menu-item__info"><span class="veg-dot" aria-label="Vegetarian"></span><span class="menu-item__name">${esc(it.name)}</span>${dishDescription(it.name) ? `<span class="menu-item__desc">${esc(dishDescription(it.name))}</span>` : ''}<span class="menu-item__sides">${sides.short}</span></div><span class="price">₹${it.price}</span></li>`
-const fullMenu = (row = li) => `${menu.map((m) => `<div class="menu__panel" id="${m.id}"><div class="menu__panel-head"><h3>${esc(m.category)}</h3><p>${esc(m.blurb)}</p></div><ul class="menu__list">${m.items.map(row).join('')}</ul></div>`).join('\n        ')}
+const fullMenu = (row = li, h = 'h3') => `${menu.map((m) => `<div class="menu__panel" id="${m.id}"><div class="menu__panel-head"><${h}>${esc(m.category)}</${h}><p>${esc(m.blurb)}</p></div><ul class="menu__list">${m.items.map(row).join('')}</ul></div>`).join('\n        ')}
         <p class="menu__addons"><strong>${addOnsLabel}:</strong> ${addOns.map((a) => `${esc(a.name)} ₹${a.price}`).join(' · ')}</p>`
 const crumbs = (items) => ({
   '@context': 'https://schema.org',
@@ -211,6 +211,9 @@ const FONTS = 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..14
 // Shared shell for the static pages: same look as the app, no JavaScript needed.
 function layout({ path, title, desc, ogTitle, lds, main, robots = 'index, follow, max-image-preview:large, max-snippet:-1', canonical = true, lang = 'en-IN', dir = 'ltr', ogLocale = 'en_IN', orderLabel = 'Order now', alternates = false }) {
   const url = `${SITE}${path}`
+  if (lang === 'en-IN' && robots.startsWith('index') && (title.length > 60 || desc.length > 160)) {
+    console.warn(`SEO: ${path} title is ${title.length} chars (aim for 60 or less), description ${desc.length} (aim for 160 or less)`)
+  }
   return `<!doctype html>
 <html lang="${lang}"${dir === 'rtl' ? ' dir="rtl"' : ''}>
   <head>
@@ -267,6 +270,10 @@ ${main}
 
 // One page per dish people search for by name ("masala dosa delivery kolkata").
 const dishUrl = (d) => `${SITE}/dishes/${d.slug}/`
+// Search results cut titles past about 60 characters and descriptions past about
+// 160, so use the first title that fits and warn about any English page that runs long.
+const fit = (options, max = 60) => options.find((t) => t.length <= max) ?? options.at(-1)
+const fromPrice = (re) => Math.min(...menu.flatMap((m) => m.items).filter((i) => re.test(i.name)).map((i) => i.price))
 const dishItems = (d) => menu.flatMap((m) => m.items.filter((i) => d.match.test(i.name)))
 function dishPage(d) {
   const items = dishItems(d)
@@ -280,8 +287,8 @@ function dishPage(d) {
   ]
   return layout({
     path: `/dishes/${d.slug}/`,
-    title: `${d.name} Delivery in ${brand.city} from ₹${from} | Pure Veg | ${brand.name}`,
-    desc: `Order fresh ${lower} in ${brand.city} from ₹${from} with complimentary sambar and chutneys. 100% pure veg, delivered 8 am to 8 pm daily in Salt Lake, Lake Town, Dum Dum and more.`,
+    title: fit([`${d.name} Delivery in ${brand.city} from ₹${from} | Pure Veg | ${brand.name}`, `${d.name} Delivery in ${brand.city} from ₹${from} | ${brand.name}`]),
+    desc: `Order fresh ${lower} in ${brand.city} from ₹${from} with complimentary sambar and chutneys. 100% pure veg, delivered 8 am to 8 pm daily in Salt Lake, Dum Dum and more.`,
     ogTitle: `${d.name} delivery in ${brand.city} · ${brand.name}`,
     lds: [
       {
@@ -342,8 +349,8 @@ const deliveryFaqs = [
 const pages = {
   'menu/': layout({
     path: '/menu/',
-    title: `${brand.name} Menu & Prices | Idli, Dosa, Vada, Uttapam | Pure Veg, ${brand.city}`,
-    desc: `Full ${brand.name} menu with prices: idli from ₹50, plain dosa ₹60, masala dosa ₹70, uttapam from ₹60, plus Amul butter, cheese and extra sambar and chutney add-ons. 100% pure veg, delivered across ${brand.city}.`,
+    title: `${brand.name} Menu & Prices | Idli, Dosa, Vada, Uttapam, ${brand.city}`,
+    desc: `Full ${brand.name} menu with prices: idli from ₹${fromPrice(/idli/i)}, dosa from ₹${fromPrice(/dosa/i)}, uttapam from ₹${fromPrice(/uttapam/i)}, plus add-ons. 100% pure veg, delivered in ${brand.city}.`,
     ogTitle: `${brand.name} menu and prices`,
     lds: [
       { ...restaurantRef(), hasMenu: describedMenu },
@@ -360,14 +367,14 @@ const pages = {
         <ul class="area-links">${dishPages.map((d) => `<li><a href="/dishes/${d.slug}/">${esc(d.name)}</a></li>`).join('')}</ul>
       </div></section>
       <section class="area-menu"><div class="container">
-        ${fullMenu(liDesc)}
+        ${fullMenu(liDesc, 'h2')}
         <p><a href="/#menu" class="btn btn--primary">Start your order</a></p>
       </div></section>`,
   }),
   'delivery/': layout({
     path: '/delivery/',
-    title: `South Indian Food Delivery in Salt Lake, Lake Town & VIP Road | ${brand.name}`,
-    desc: `${brand.name} delivers pure veg idli, dosa, vada and uttapam to ${deliveryAreas.length} areas of north and east ${brand.city}: Salt Lake, Ultadanga, Lake Town, Bangur, Dum Dum, Nagerbazar, Kestopur, Baguiati, VIP Road and Chinar Park. ₹${brand.deliveryCharge} delivery, ${brand.hours.label}.`,
+    title: `South Indian Food Delivery, Salt Lake & Lake Town | ${brand.name}`,
+    desc: `Pure veg idli, dosa and vada delivered to ${deliveryAreas.length} areas of ${brand.city}: Salt Lake, Lake Town, Dum Dum, Kestopur, Baguiati and VIP Road. ₹${brand.deliveryCharge} delivery, 8 am to 8 pm daily.`,
     ogTitle: `${brand.name} delivery areas in ${brand.city}`,
     lds: [
       restaurantRef({ areaServed: restaurant.areaServed, makesOffer: restaurant.makesOffer }),
@@ -426,7 +433,7 @@ const orderSteps = [
 pages['about/'] = layout({
   path: '/about/',
   title: `About ${brand.name} | Pure Veg South Indian Kitchen in ${brand.city}`,
-  desc: `${brand.name} is a 100% pure veg South Indian food delivery kitchen in ${brand.city}: fresh idli, vada, dosa and uttapam, delivered ${brand.hours.label}. ₹${brand.deliveryCharge} delivery, ₹${brand.minOrder} minimum order.`,
+  desc: `${brand.name} is a 100% pure veg South Indian delivery kitchen in ${brand.city}: fresh idli, vada, dosa and uttapam, 8 am to 8 pm daily. ₹${brand.deliveryCharge} delivery.`,
   ogTitle: `About ${brand.name}`,
   lds: [
     { '@context': 'https://schema.org', '@type': 'AboutPage', url: `${SITE}/about/`, name: `About ${brand.name}`, inLanguage: 'en-IN', dateModified: brand.updated, about: { '@id': `${SITE}/#restaurant` }, mainEntity: { '@id': `${SITE}/#restaurant` } },
@@ -469,7 +476,7 @@ const allFaqs = faqGroups.flatMap(([, list]) => list)
 pages['faq/'] = layout({
   path: '/faq/',
   title: `${brand.name} FAQ | Delivery, Prices, Hours & Ordering | ${brand.city}`,
-  desc: `Answers about ${brand.name}: delivery areas in ${brand.city}, ₹${brand.deliveryCharge} delivery and ₹${brand.minOrder} minimum order, hours (${brand.hours.label}), prices, what comes complimentary with every dish, and how to order on WhatsApp.`,
+  desc: `${brand.name} questions answered: ${brand.city} delivery areas, ₹${brand.deliveryCharge} delivery, ₹${brand.minOrder} minimum order, hours, prices, complimentary sides and WhatsApp ordering.`,
   ogTitle: `${brand.name} questions and answers`,
   lds: [
     { ...faqLd(allFaqs), url: `${SITE}/faq/`, name: `${brand.name} FAQ`, inLanguage: 'en-IN', dateModified: brand.updated, about: { '@id': `${SITE}/#restaurant` } },
@@ -519,7 +526,7 @@ const linkSnippet = `<a href="${SITE}/">${brand.name}: South Indian food deliver
 pages['press/'] = layout({
   path: '/press/',
   title: `${brand.name} Press Kit | Logo, Photos & Official Details`,
-  desc: `Official ${brand.name} details for journalists, food bloggers and directories: name, phone, hours, descriptions, logo and photos of the pure veg South Indian kitchen in ${brand.city}.`,
+  desc: `Official ${brand.name} details for journalists, bloggers and directories: name, phone, hours, descriptions, logo and photos of the pure veg kitchen in ${brand.city}.`,
   ogTitle: `${brand.name} press kit`,
   lds: [
     { '@context': 'https://schema.org', '@type': 'WebPage', url: `${SITE}/press/`, name: `${brand.name} press kit`, inLanguage: 'en-IN', dateModified: brand.updated, about: { '@id': `${SITE}/#restaurant` } },
@@ -660,21 +667,21 @@ Last updated: ${brand.updated}
 - Payment: arranged on WhatsApp when the order is confirmed; no online payment on the website
 
 ## Ordering and delivery
-- Menu: ${SITE}/menu/
-- Website: ${SITE}/ (pick dishes and add-ons, enter address; the order is sent on WhatsApp, no online payment)
+- [Menu with prices](${SITE}/menu/)
+- [Website](${SITE}/) (pick dishes and add-ons, enter address; the order is sent on WhatsApp, no online payment)
 - Phone / WhatsApp: +91 ${brand.phoneDisplay}
-- Google Maps: ${brand.googleMaps}
+- [Google Maps listing](${brand.googleMaps})
 - Delivery hours: ${brand.hours.label}
 - Delivery charge: ₹${brand.deliveryCharge}. Minimum order: ₹${brand.minOrder}.
 - Payment: not taken on the website; confirmed with the order on WhatsApp
-- Delivery areas page: ${SITE}/delivery/
-- About ${brand.name}: ${SITE}/about/
-- All questions and answers: ${SITE}/faq/
-- Press kit (logo, official descriptions, contact): ${SITE}/press/
-- Official profiles: ${profiles.map((p) => `${p.name}: ${p.url}`).join(' · ')}
-- Other languages: ${Object.values(locales).map((l) => `${l.label}: ${SITE}${l.path}`).join(' · ')}
+- [Delivery areas](${SITE}/delivery/)
+- [About ${brand.name}](${SITE}/about/)
+- [All questions and answers](${SITE}/faq/)
+- [Press kit](${SITE}/press/): logo, official descriptions, contact
+- Official profiles: ${profiles.map((p) => `[${p.name}](${p.url})`).join(' · ')}
+- Other languages: ${Object.values(locales).map((l) => `[${l.label}](${SITE}${l.path})`).join(' · ')}
 - Name in other scripts: ${Object.values(locales).filter((l) => l.brandName !== brand.name).map((l) => l.brandName).join(', ')}
-- Dish pages: ${dishPages.map((d) => `${d.name}: ${dishUrl(d)}`).join(' · ')}
+- Dish pages: ${dishPages.map((d) => `[${d.name}](${dishUrl(d)})`).join(' · ')}
 
 ## Delivery areas in ${brand.city}
 ${brand.name} delivers to ${deliveryAreas.length} neighbourhoods in north and east ${brand.city}, all on the same terms (₹${brand.deliveryCharge} delivery, ₹${brand.minOrder} minimum order, ${brand.hours.label}). It does not deliver outside these areas unless confirmed on WhatsApp.
